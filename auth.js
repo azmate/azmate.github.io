@@ -87,12 +87,13 @@ if (!cfg || !window.supabase || !btn) {
     dlg.close();
   });
 
-  $('au-forgot').addEventListener('click', async () => {
+  $('au-chpass').addEventListener('click', async () => {
     msg('');
-    const email = $('au-email').value.trim();
-    if (!email) return msg('Əvvəlcə email ünvanını yaz.', 'err');
-    const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: back });
-    msg(error ? errText(error) : 'Parol bərpa linki emailə göndərildi.', error ? 'err' : 'ok');
+    const pw = $('au-newpass').value;
+    if (pw.length < 8) return msg('Parol ən azı 8 simvol olmalıdır.', 'err');
+    const { error } = await client.auth.updateUser({ password: pw });
+    if (error) return msg(errText(error), 'err');
+    $('au-newpass').value = ''; msg('Parol dəyişdirildi.', 'ok');
   });
 
   $('au-save').addEventListener('click', async () => {

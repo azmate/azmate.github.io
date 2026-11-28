@@ -247,3 +247,7 @@ body::before{content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none
 .rd{margin:12px 0 6px;font-size:12px;font-weight:700;color:var(--text-secondary)}
 .champ{padding:12px;text-align:center;border-radius:4px;font-weight:700;background:var(--bg-secondary);border:1px solid var(--success);color:var(--success)}
 .win{color:var(--success)}.lose{color:var(--danger)}
+
+.au-pw{margin:12px 0;font-size:14px}
+.au-pw summary{cursor:pointer;color:var(--accent-primary);padding:6px 0}
+.au-pw .btn{margin-top:4px}

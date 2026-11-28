@@ -16,7 +16,7 @@ export function createOnline(x) {
   const o = { active: false, color: 'w', canMove: () => o.active && !!net?.open && x.game.turn() === o.color };
   let net = null, role = null, guestKey = null, myKey = null, lastCode = null;
   const SKEY = 'azmate:session';
-  const saveSes = () => { try { sessionStorage.setItem(SKEY, JSON.stringify({ code: lastCode, key: myKey })); } catch { /* yaddaş yoxdur */ } };
+  const saveSes = () => { try { sessionStorage.setItem(SKEY, JSON.stringify({ code: lastCode, key: myKey, match: o.matchId || null })); } catch { /* yaddaş yoxdur */ } };
   const clearSes = () => { try { sessionStorage.removeItem(SKEY); } catch { /* yaddaş yoxdur */ } };
   let tc = { min: 5, inc: 0 }, mineR = false, theirR = false, offerPly = -1, first = true;
   let oppUid = null, gn = 0;
@@ -294,6 +294,7 @@ export function createOnline(x) {
   };
   o.sendEnd = reason => net?.send('end', { reason });
   o.matchId = null;
+  o.setMatch = id => { o.matchId = id || null; if (lastCode) saveSes(); };
   o.create = create;
   o.join = join;
   o.info = () => (o.active && net?.gid ? { gid: (net.gid + '.' + gn).toLowerCase(), oppUid, color: o.color, min: tc.min, inc: tc.inc, matchId: o.matchId } : null);
@@ -313,7 +314,11 @@ export function createOnline(x) {
   };
   try {
     const s = JSON.parse(sessionStorage.getItem(SKEY) || 'null');
-    if (s && /^\d{6}$/.test(s.code)) { lastCode = s.code; myKey = typeof s.key === 'string' ? s.key : null; join(s.code); }
+    if (s && /^\d{6}$/.test(s.code)) {
+      lastCode = s.code; myKey = typeof s.key === 'string' ? s.key : null;
+      if (typeof s.match === 'string' && UUID.test(s.match)) o.matchId = s.match;
+      join(s.code);
+    }
   } catch { /* yaddaş yoxdur */ }
   return o;
 }

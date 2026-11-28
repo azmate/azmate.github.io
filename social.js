@@ -260,3 +260,25 @@ onAuth();
   const { data } = await client().from('profiles').select('id').ilike('username', likeEsc(u)).limit(1);
   if (data?.[0]) openProfile(data[0].id);
 })();
+
+/* ---------- Reytinq cədvəli ---------- */
+let topKind = 'blitz';
+async function renderTop() {
+  const body = $('top-body');
+  const c = client();
+  if (!c) { body.replaceChildren(h('p', { class: 'empty' }, 'Yüklənmədi.')); return; }
+  const tabs = h('div', { class: 'soc-in' }, ['bullet', 'blitz', 'rapid'].map(k =>
+    h('button', { class: 'mini' + (k === topKind ? ' pri' : ''), type: 'button', onclick: () => { topKind = k; renderTop(); } }, tcName(k))));
+  body.replaceChildren(h('h2', {}, 'Reytinq cədvəli'), tabs, h('p', { class: 'empty' }, 'Yüklənir…'));
+  const col = 'rating_' + topKind;
+  const { data, error } = await c.from('profiles').select('*').or('wins.gt.0,losses.gt.0,draws.gt.0')
+    .order(col, { ascending: false }).limit(20);
+  const uid = meId();
+  const list = error ? h('p', { class: 'empty' }, 'Yüklənmədi.')
+    : !data?.length ? h('p', { class: 'empty' }, 'Hələ reytinqli oyun oynanılmayıb. İlk oyunçu sən ol!')
+    : h('ul', { class: 'sl' }, data.map((p, i) => h('li', { class: 'sr' + (p.id === uid ? ' me' : '') },
+      h('div', { class: 'nm' }, `${i + 1}. ${p.username}`, h('small', {}, `Q ${p.wins} · H ${p.draws} · M ${p.losses}`)),
+      h('b', {}, p[col]), mini('Profil', () => openProfile(p.id)))));
+  body.replaceChildren(h('h2', {}, 'Reytinq cədvəli'), tabs, list);
+}
+$('b-top')?.addEventListener('click', () => { openDlg('dlg-top'); renderTop(); });

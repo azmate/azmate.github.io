@@ -47,6 +47,7 @@ async function renderList(body) {
 
   const name = h('input', { id: 'tr-name', placeholder: 'Çempionatın adı', maxlength: 40, autocomplete: 'off' });
   const max = h('input', { id: 'tr-max', type: 'number', min: 2, max: 32, value: 8, inputmode: 'numeric' });
+  const hrs = h('select', { id: 'tr-hrs' }, [[6, '6 saat'], [12, '12 saat'], [24, '24 saat'], [48, '2 gün'], [72, '3 gün']].map(([v, l]) => h('option', { value: v, selected: v === 24 }, l)));
   const tc = h('select', { id: 'tr-tc' }, TCS.map(v => h('option', { value: v, selected: v === '5+0' }, v)));
   const create = async () => {
     const nm = name.value.trim(), mx = parseInt(max.value, 10);
@@ -54,7 +55,7 @@ async function renderList(body) {
     if (!(mx >= 2 && mx <= 32)) return toast('Oyunçu sayı 2 ilə 32 arasında olmalıdır.');
     const [mi, inc] = tc.value.split('+').map(Number);
     try {
-      curId = await rpc('create_tournament', { p_name: nm, p_max: mx, p_min: mi, p_inc: inc });
+      curId = await rpc('create_tournament', { p_name: nm, p_max: mx, p_min: mi, p_inc: inc, p_hours: parseInt(hrs.value, 10) });
       draft = null; render();
     } catch (e) { toast(errMsg(e)); }
   };
@@ -74,8 +75,9 @@ async function renderList(body) {
   parts.push(h('h3', {}, 'Yeni çempionat yarat'),
     h('div', { class: 'soc-in' }, name),
     h('div', { class: 'soc-in' }, h('label', { class: 'empty' }, 'Maks. oyunçu'), max, tc),
+    h('div', { class: 'soc-in' }, h('label', { class: 'empty' }, 'Hər matç üçün müddət'), hrs),
     h('div', { class: 'soc-in' }, mini('Yarat (sən admin olacaqsan)', create, 'pri')),
-    h('p', { class: 'empty' }, 'Uduzan çıxır. Dostlarını dəvət edib başlamazdan əvvəl cütləri özün seçə və ya təsadüfi paylaya bilərsən.'));
+    h('p', { class: 'empty' }, 'Uduzan çıxır. Dostlarını dəvət edib başlamazdan əvvəl cütləri özün seçə və ya təsadüfi paylaya bilərsən. Müddət bitəndə matç avtomatik həll olunur: otaq açan oyunçu keçir, heç kim gəlməyibsə siyahıda öndə olan.'));
   body.replaceChildren(...parts);
 }
 
@@ -97,7 +99,7 @@ async function createRoom(m, t) {
   if (!o) return;
   const code = await o.create({ min: t.min, inc: t.inc });
   if (!code) return;
-  o.matchId = m.id;
+  o.setMatch(m.id);
   hosted.add(code);
   if (!(await act(() => rpc('host_match_room', { p_match: m.id, p_code: code })))) return;
   $('dlg-tour').close();
@@ -108,13 +110,20 @@ function joinRoom(m) {
   const o = online();
   if (!o || !m.room_code) return;
   o.join(m.room_code);
-  o.matchId = m.id;
+  o.setMatch(m.id);
   $('dlg-tour').close();
   openDlg('dlg-online');
 }
 
+const fmtLeft = ms => {
+  if (ms <= 0) return 'vaxt bitib, avtomatik həll olunur';
+  const m = Math.floor(ms / 60000), hh = Math.floor(m / 60);
+  return hh >= 24 ? `${Math.floor(hh / 24)} gün ${hh % 24} saat qalıb` : hh ? `${hh} saat ${m % 60} dəq qalıb` : `${m} dəq qalıb`;
+};
+
 async function renderDetail(body) {
   const uid = meId(), c = client();
+  await c.rpc('resolve_overdue_matches', { p_tid: curId }); // vaxtı bitmiş matçları həll edir (xəta olsa, ötürülür)
   const [{ data: t }, { data: pl }, { data: ms }] = await Promise.all([
     c.from('tournaments').select('*').eq('id', curId).maybeSingle(),
     c.from('tournament_players').select('*').eq('tournament_id', curId),
@@ -130,7 +139,7 @@ async function renderDetail(body) {
   const parts = [
     mini('← Çempionatlar', () => { curId = null; render(); }),
     h('h2', {}, t.name),
-    h('p', { class: 'empty' }, `${t.min}+${t.inc} · ${STATUS[t.status]} · Admin: ${pname(t.admin_id)} · ${joined.length}/${t.max_players} nəfər`)
+    h('p', { class: 'empty' }, `${t.min}+${t.inc} · ${STATUS[t.status]} · Admin: ${pname(t.admin_id)} · ${joined.length}/${t.max_players} nəfər · Matç müddəti: ${t.match_hours} saat`)
   ];
 
   if (t.status === 'done' && t.champion_id) parts.push(h('div', { class: 'champ' }, `🏆 Çempion: ${pname(t.champion_id)}`));
@@ -197,7 +206,7 @@ async function renderDetail(body) {
         if (!m.p2) sub = 'Bye: birbaşa növbəti raunda keçdi';
         else if (m.status === 'done') sub = `Qalib: ${pname(m.winner)}`;
         else {
-          sub = m.room_code ? 'Otaq hazırdır' : 'Oyun gözlənilir';
+          sub = `${m.room_code ? 'Otaq hazırdır' : 'Oyun gözlənilir'} · ${fmtLeft(new Date(m.started_at).getTime() + t.match_hours * 3600000 - Date.now())}`;
           if (mine) {
             if (m.room_code && !hosted.has(m.room_code)) btns.push(mini('Qoşul', () => joinRoom(m), 'pri'));
             btns.push(mini(m.room_code ? 'Yeni otaq' : 'Otaq yarat', () => createRoom(m, t), m.room_code ? '' : 'pri'));
@@ -214,7 +223,7 @@ async function renderDetail(body) {
       }
       parts.push(ul);
     }
-    if (t.status === 'running') parts.push(h('p', { class: 'empty' }, 'Matç heç-heçə bitərsə, yenidən oynayın (revanş). Qalib avtomatik növbəti raunda keçir. Problem olsa, admin qalibi əl ilə seçə bilər.'));
+    if (t.status === 'running') parts.push(h('p', { class: 'empty' }, 'Matç heç-heçə bitərsə, yenidən oynayın (revanş). Qalib avtomatik növbəti raunda keçir. Müddət bitəndə otaq açan oyunçu (heç kim açmayıbsa siyahıda öndə olan) keçir. Admin istənilən vaxt qalibi əl ilə seçə bilər.'));
   }
 
   if (isAdmin) parts.push(h('div', { class: 'soc-in' }, mini('Çempionatı sil', async () => {
